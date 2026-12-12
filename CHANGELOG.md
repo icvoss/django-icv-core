@@ -6,6 +6,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-12
+
+### Added
+
+- **Extensible audit vocabulary** (#11). `icv_core.audit.vocabulary`
+  provides `register_event_type()` and `register_action()`; registered
+  values become `AuditEntry` field choices (labels in the admin and
+  `get_*_display()`) without a migration, because the fields now take
+  callable choices over the registry. `AuditEntry.EventType` and
+  `AuditEntry.Action` stay as the built-ins.
+- **`ICV_CORE_AUDIT_STRICT_VOCABULARY`** (default `False`): when True,
+  `log_event()` raises `ValueError` for an unregistered event type or action.
+- **Optional audit scope** (#11). `AuditEntry.scope_ref`, an opaque string
+  naming the tenant or site an event belongs to (indexed with
+  `created_at`). Set it with `log_event(scope_ref=...)` or the new
+  `ICV_CORE_AUDIT_SCOPE_RESOLVER` callable; read it with
+  `AuditEntry.objects.for_scope()` / `.unscoped()`. The login, logout and
+  failed-login handlers and the async task carry it; the API serializer
+  exposes it and the viewset filters on it. icv-core does not implement
+  tenancy: the key is never interpreted.
+- **`AuthoredModel`** (#11): the `created_by`/`updated_by` fields and save
+  logic as a base-free abstract mixin, so attribution composes with any base.
+  `ComplianceModel` is now `AuthoredModel` on `BaseModel`, with the same
+  fields and behaviour.
+
+### Changed
+
+- `AuditEntry.action` widens from 30 to 100 characters and `event_type`
+  from 20 to 50, so package-namespaced values fit (migration `0004`).
+
+### On upgrade
+
+- Run `migrate`: `0004` adds `scope_ref` (blank default, existing rows read
+  as unscoped), widens two columns and adds one index. On PostgreSQL the
+  widening is a metadata-only change; SQLite rebuilds the table.
+- Nothing else changes for an existing consumer: unregistered values are
+  still written unless you opt into strict vocabulary, and entries are
+  unscoped unless you pass a scope or configure a resolver.
+
 ## [0.6.3] - 2026-11-26
 
 ### Added

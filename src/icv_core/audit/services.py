@@ -41,6 +41,7 @@ def log_event(
     metadata: dict[str, Any] | None = None,
     request: HttpRequest | None = None,
     async_mode: bool = False,
+    scope_ref: str | None = None,
 ) -> AuditEntry | None:
     """
     Create an AuditEntry record for a significant system event.
@@ -49,10 +50,12 @@ def log_event(
     database write is performed and no Celery task is enqueued.
 
     Args:
-        event_type: One of AuditEntry.EventType choices (SECURITY, DATA,
-            SYSTEM, AUTHENTICATION).
-        action: One of AuditEntry.Action choices (CREATE, UPDATE, DELETE,
-            LOGIN, etc.).
+        event_type: A built-in ``AuditEntry.EventType`` value (SECURITY,
+            DATA, SYSTEM, AUTHENTICATION) or one registered with
+            ``icv_core.audit.vocabulary.register_event_type()``.
+        action: A built-in ``AuditEntry.Action`` value (CREATE, UPDATE,
+            DELETE, LOGIN, etc.) or one registered with
+            ``icv_core.audit.vocabulary.register_action()``.
         user: The user responsible for the event. May be None for system
             events.
         target: Optional model instance that the event relates to. Stored
@@ -68,6 +71,10 @@ def log_event(
             raises ``AttributeError`` before an entry is written. Note:
             async_mode does not support the ``target`` parameter as model
             instances are not serialisable.
+        scope_ref: The tenant or site the event belongs to, stored as a
+            string on ``AuditEntry.scope_ref``. ``None`` (the default) asks
+            ``ICV_CORE_AUDIT_SCOPE_RESOLVER``; with no resolver the entry is
+            unscoped. Pass ``""`` to record an unscoped entry explicitly.
 
     Returns:
         The created AuditEntry instance, or None if audit is disabled or
@@ -75,11 +82,17 @@ def log_event(
 
     Raises:
         AttributeError: If async_mode=True but Celery is not installed.
+        ValueError: If ``ICV_CORE_AUDIT_STRICT_VOCABULARY`` is True and
+            ``event_type`` or ``action`` is not registered.
     """
+    from icv_core.audit.vocabulary import validate
     from icv_core.conf import get_setting
 
     if not get_setting("AUDIT_ENABLED", False):
         return None
+
+    validate(event_type, action)
+    scope_ref = resolve_scope_ref(scope_ref, request)
 
     if async_mode:
         from icv_core.audit.tasks import log_event_async
@@ -90,6 +103,7 @@ def log_event(
             user_id=str(user.pk) if user else None,
             description=description,
             metadata=metadata or {},
+            scope_ref=scope_ref,
         )
         return None
 
@@ -101,7 +115,36 @@ def log_event(
         description=description,
         metadata=metadata or {},
         request=request,
+        scope_ref=scope_ref,
     )
+
+
+def resolve_scope_ref(scope_ref: Any = None, request: HttpRequest | None = None) -> str:
+    """The scope string an entry is recorded under.
+
+    An explicit ``scope_ref`` wins (coerced with ``str``). Otherwise the
+    ``ICV_CORE_AUDIT_SCOPE_RESOLVER`` callable (or its dotted path) is called
+    with the request (``None`` outside one) and its result used; ``None`` or
+    no resolver means unscoped (``""``). A resolver that raises is logged and
+    treated as unscoped: scope lookup never blocks an audit write.
+    """
+    if scope_ref is not None:
+        return str(scope_ref)
+    from icv_core.conf import get_setting
+
+    resolver = get_setting("AUDIT_SCOPE_RESOLVER", None)
+    if not resolver:
+        return ""
+    try:
+        if isinstance(resolver, str):
+            from django.utils.module_loading import import_string
+
+            resolver = import_string(resolver)
+        value = resolver(request)
+    except Exception:
+        logger.exception("ICV_CORE_AUDIT_SCOPE_RESOLVER failed; recording the audit entry unscoped.")
+        return ""
+    return "" if value is None else str(value)
 
 
 def _write_audit_entry(
@@ -112,6 +155,7 @@ def _write_audit_entry(
     metadata: dict[str, Any],
     target: Model | None = None,
     request: HttpRequest | None = None,
+    scope_ref: str = "",
 ) -> AuditEntry:
     """
     Write an AuditEntry record synchronously.
@@ -154,6 +198,7 @@ def _write_audit_entry(
         user_agent=user_agent,
         description=description,
         metadata=metadata,
+        scope_ref=scope_ref,
     )
 
     if target is not None:

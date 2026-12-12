@@ -26,7 +26,7 @@ class AuditEntryViewSet(ReadOnlyModelViewSet):
     queryset = AuditEntry.objects.select_related("user", "target_content_type").all()
     serializer_class = AuditEntrySerializer
     permission_classes = [IsStaff]
-    filterset_fields = ["event_type", "action", "user"]
+    filterset_fields = ["event_type", "action", "user", "scope_ref"]
     ordering_fields = ["created_at"]
     ordering = ["-created_at"]
 

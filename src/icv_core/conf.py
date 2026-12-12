@@ -79,6 +79,15 @@ ICV_CORE_AUDIT_CAPTURE_USER_AGENT: bool = getattr(settings, "ICV_CORE_AUDIT_CAPT
 # Automatically log CREATE/UPDATE/DELETE on all BaseModel subclasses
 ICV_CORE_AUDIT_AUTO_MODEL_TRACKING: bool = getattr(settings, "ICV_CORE_AUDIT_AUTO_MODEL_TRACKING", False)
 
+# Refuse audit event types and actions that are not registered (#11).
+# False keeps the historical behaviour: any string is written.
+ICV_CORE_AUDIT_STRICT_VOCABULARY: bool = getattr(settings, "ICV_CORE_AUDIT_STRICT_VOCABULARY", False)
+
+# Callable (or dotted path) taking the request (or None) and returning the
+# scope reference (tenant or site key) for an audit entry, or None for
+# unscoped. Read at call time by icv_core.audit.services.resolve_scope_ref.
+ICV_CORE_AUDIT_SCOPE_RESOLVER = getattr(settings, "ICV_CORE_AUDIT_SCOPE_RESOLVER", None)
+
 # Available severity levels for system alerts
 ICV_CORE_AUDIT_ALERT_SEVERITY_LEVELS: list[str] = getattr(
     settings,

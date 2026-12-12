@@ -5,7 +5,7 @@ from django.db import models
 from icv_core.audit.mixins import AuditMixin
 from icv_core.managers import ScopedManager
 from icv_core.models import BaseModel, SoftDeleteModel
-from icv_core.models.compliance import ComplianceModel
+from icv_core.models.compliance import AuthoredModel, ComplianceModel
 
 
 class ConcreteBaseModel(BaseModel):
@@ -61,3 +61,15 @@ class ConcreteScopedModelWithoutActive(BaseModel):
 
     class Meta:
         app_label = "core_testapp"
+
+
+class ConcreteAuthoredModel(AuthoredModel, models.Model):
+    """AuthoredModel on a plain Django model, no icv-core base (#11)."""
+
+    name = models.CharField(max_length=100)
+
+    class Meta:
+        app_label = "core_testapp"
+
+    def __str__(self) -> str:
+        return self.name

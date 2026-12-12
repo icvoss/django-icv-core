@@ -1,5 +1,5 @@
 from icv_core.models.base import BaseModel, TimestampedModel, UUIDModel, VersionedUUIDField
-from icv_core.models.compliance import ComplianceModel
+from icv_core.models.compliance import AuthoredModel, ComplianceModel
 from icv_core.models.soft_delete import SoftDeleteModel
 
 # Tenancy mixins: DEPRECATED. Use boundary.models.TenantModel instead.
@@ -23,6 +23,7 @@ __all__ = [
     "BaseModel",
     "VersionedUUIDField",
     "SoftDeleteModel",
+    "AuthoredModel",
     "ComplianceModel",
     # tenancy
     "TenantAwareMixin",

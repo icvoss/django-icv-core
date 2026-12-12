@@ -19,6 +19,7 @@ class AuditEntrySerializer(serializers.ModelSerializer):
             "target_object_id",
             "description",
             "metadata",
+            "scope_ref",
             "created_at",
         ]
         read_only_fields = fields

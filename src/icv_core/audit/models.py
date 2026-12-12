@@ -12,9 +12,27 @@ from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from icv_core.audit.vocabulary import (
+    ACTION_MAX_LENGTH,
+    EVENT_TYPE_MAX_LENGTH,
+    action_choices,
+    event_type_choices,
+)
 from icv_core.conf import ICV_AUTH_USER_MODEL
 from icv_core.exceptions import ImmutableRecordError
 from icv_core.models.base import BaseModel
+
+
+class AuditEntryQuerySet(models.QuerySet):
+    """Query helpers for :class:`AuditEntry`."""
+
+    def for_scope(self, scope_ref) -> "AuditEntryQuerySet":
+        """Entries recorded for one tenant or site (``scope_ref`` compared as a string)."""
+        return self.filter(scope_ref=str(scope_ref))
+
+    def unscoped(self) -> "AuditEntryQuerySet":
+        """Entries recorded without a scope."""
+        return self.filter(scope_ref="")
 
 
 class AuditEntry(BaseModel):
@@ -42,15 +60,18 @@ class AuditEntry(BaseModel):
         PERMISSION_DENIED = "PERMISSION_DENIED", _("Permission denied")
         CUSTOM = "CUSTOM", _("Custom")
 
+    # Choices are callables over the vocabulary registry (#11), so values a
+    # package registers with icv_core.audit.vocabulary get labels without a
+    # migration. EventType and Action above stay the built-in values.
     event_type = models.CharField(
-        max_length=20,
-        choices=EventType.choices,
+        max_length=EVENT_TYPE_MAX_LENGTH,
+        choices=event_type_choices,
         db_index=True,
         verbose_name=_("event type"),
     )
     action = models.CharField(
-        max_length=30,
-        choices=Action.choices,
+        max_length=ACTION_MAX_LENGTH,
+        choices=action_choices,
         db_index=True,
         verbose_name=_("action"),
     )
@@ -97,6 +118,19 @@ class AuditEntry(BaseModel):
         verbose_name=_("metadata"),
         help_text=_("Arbitrary additional context for this audit entry."),
     )
+    scope_ref = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        verbose_name=_("scope"),
+        help_text=_(
+            "Opaque reference to the tenant or site the event belongs to (for example a site's "
+            "primary key). Blank for unscoped events. Set by log_event(scope_ref=...) or "
+            "ICV_CORE_AUDIT_SCOPE_RESOLVER; icv-core never interprets it."
+        ),
+    )
+
+    objects = AuditEntryQuerySet.as_manager()
 
     class Meta:
         ordering = ["-created_at"]
@@ -105,6 +139,7 @@ class AuditEntry(BaseModel):
         indexes = [
             models.Index(fields=["event_type", "action"]),
             models.Index(fields=["user", "created_at"]),
+            models.Index(fields=["scope_ref", "created_at"], name="icv_core_audit_scope_idx"),
         ]
 
     def __str__(self) -> str:
