@@ -1,4 +1,10 @@
-"""ComplianceModel with created_by/updated_by user attribution tracking."""
+"""User attribution: the AuthoredModel mixin and ComplianceModel (#11).
+
+``AuthoredModel`` is the fields-and-save mixin on its own, with no base, so
+it composes with any model (including the ``ICV_BASE_MODEL`` a package
+resolves under ADR-052). ``ComplianceModel`` is ``AuthoredModel`` on
+``BaseModel``, unchanged in fields and behaviour.
+"""
 
 from django.db import models
 from django.utils.translation import gettext_lazy as _
@@ -7,9 +13,14 @@ from icv_core.conf import ICV_AUTH_USER_MODEL
 from icv_core.models.base import BaseModel
 
 
-class ComplianceModel(BaseModel):
+class AuthoredModel(models.Model):
     """
-    Abstract model adding created_by and updated_by user attribution fields.
+    Abstract mixin adding created_by and updated_by user attribution fields.
+
+    Compose it with any base, mixin first::
+
+        class Invoice(AuthoredModel, BaseModel):
+            ...
 
     Requires ICV_CORE_TRACK_CREATED_BY=True and CurrentUserMiddleware to
     automatically populate these fields on save.
@@ -69,3 +80,13 @@ class ComplianceModel(BaseModel):
                 self.updated_by = user
 
         super().save(*args, **kwargs)
+
+
+class ComplianceModel(AuthoredModel, BaseModel):
+    """
+    ``AuthoredModel`` on ``BaseModel``: UUID primary key, timestamps and
+    user attribution. See :class:`AuthoredModel` for the population rules.
+    """
+
+    class Meta:
+        abstract = True

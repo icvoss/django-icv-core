@@ -14,6 +14,7 @@ def log_event_async(
     user_id: str | None,
     description: str,
     metadata: dict,
+    scope_ref: str = "",
 ) -> None:
     """
     Write an AuditEntry from the Celery task wrapper when Celery is available.
@@ -27,6 +28,10 @@ def log_event_async(
     A ``user_id`` that no longer resolves creates an entry with ``user=None``.
     This preserves the existing task contract, which treats a missing actor as
     an anonymous system event rather than refusing the audit write.
+
+    ``scope_ref`` is resolved by ``log_event`` before enqueueing (the request
+    is gone by the time the task runs) and defaults to unscoped so tasks
+    enqueued by an older release still run.
     """
     from icv_core.audit.models import AuditEntry
 
@@ -48,6 +53,7 @@ def log_event_async(
         user=user,
         description=description,
         metadata=metadata,
+        scope_ref=scope_ref or "",
     )
 
 

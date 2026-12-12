@@ -210,6 +210,16 @@ from icv_core.middleware import get_current_user
 user = get_current_user()  # returns None outside of a request context
 ```
 
+`ComplianceModel` is `BaseModel` plus `created_by`/`updated_by`. For the attribution fields on another base (a sibling package's `ICV_BASE_MODEL`, or a plain `models.Model`), compose the `AuthoredModel` mixin, mixin first:
+
+```python
+from icv_core.models import AuthoredModel
+
+
+class Invoice(AuthoredModel, models.Model):
+    number = models.CharField(max_length=20)
+```
+
 ---
 
 ### Audit subsystem
@@ -235,6 +245,19 @@ log_event(
     metadata={"path": request.path},
 )
 ```
+
+**Your own event types and actions.** `EventType` and `Action` are the built-ins. A package or project registers more, normally in `AppConfig.ready()`, and they get labels in the admin and in `get_action_display()` without a migration. Prefix actions with your package name so two packages cannot collide (actions up to 100 characters, event types up to 50):
+
+```python
+from icv_core.audit.vocabulary import register_action, register_event_type
+
+register_event_type("CONTENT", "Content")
+register_action("cms.page.publish", "Page published")
+```
+
+Unregistered values are still written. Set `ICV_CORE_AUDIT_STRICT_VOCABULARY = True` to make `log_event()` raise `ValueError` for them instead, which catches a misspelt action at the call site.
+
+**Tenant or site scope.** `AuditEntry.scope_ref` is an optional opaque string naming the tenant or site an event belongs to; icv-core never interprets it, so tenancy stays your composition. Pass `log_event(..., scope_ref=site.pk)`, or set `ICV_CORE_AUDIT_SCOPE_RESOLVER` to a callable taking the request (or `None`) and returning the key, and read a scope's trail with `AuditEntry.objects.for_scope(site.pk)`.
 
 **`AuditMixin`**: add to any model to track CREATE, UPDATE, and DELETE automatically:
 
@@ -339,6 +362,8 @@ Most settings use the `ICV_CORE_` prefix. Every setting has a sensible default: 
 | `ICV_CORE_AUDIT_CAPTURE_IP` | `True` | Record the request IP address in audit entries |
 | `ICV_CORE_AUDIT_CAPTURE_USER_AGENT` | `True` | Record the request user agent in audit entries |
 | `ICV_CORE_AUDIT_AUTO_MODEL_TRACKING` | `False` | Compatibility setting currently unread by runtime code. It does not enable global model tracking. |
+| `ICV_CORE_AUDIT_STRICT_VOCABULARY` | `False` | Make `log_event()` raise `ValueError` for an event type or action not registered with `icv_core.audit.vocabulary` |
+| `ICV_CORE_AUDIT_SCOPE_RESOLVER` | `None` | Callable, or its dotted path, taking the request (or `None`) and returning the scope key for `AuditEntry.scope_ref`. A resolver that raises is logged and the entry is written unscoped |
 | `ICV_CORE_AUDIT_ALERT_SEVERITY_LEVELS` | `["info", "warning", "error", "critical"]` | Available severity levels for `SystemAlert` |
 
 ---
